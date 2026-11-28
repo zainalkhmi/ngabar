@@ -25,7 +25,6 @@ import '../maglis/maglis_controller.dart';
 import '../iqro/iqro_audio_service.dart';
 import '../iqro/iqro_controller.dart';
 import '../iqro/iqro_view.dart';
-import '../iqro/iqro_picker_sheet.dart';
 
 /// Main interactive screen for real-time recitation tracking and reading.
 /// Supports high-performance vector Mushaf and dedicated Verse List modes.

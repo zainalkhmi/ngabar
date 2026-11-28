@@ -223,6 +223,7 @@ class VerseAudioPlayer {
   bool _isSingleWordMode = false;
   int? _targetWordIndex;
   int? _targetWordEndMs;
+  Timer? _singleWordSafetyTimer;
 
   // Pause retention state
   bool _isPaused = false;
@@ -433,6 +434,9 @@ class VerseAudioPlayer {
   /// Explicitly configures and activates the native media audio session (STREAM_MUSIC)
   /// so recitation plays through high-fidelity media speakers at full volume.
   static Future<void> ensureMediaAudioSession() async {
+    // NEVER hijack or reconfigure the AudioSession while the microphone is actively recording,
+    // otherwise the hardware recording session gets interrupted and permanently silenced!
+    if (AppState.instance.isRecording) return;
     if (!kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.android ||
             defaultTargetPlatform == TargetPlatform.iOS)) {
@@ -455,8 +459,8 @@ class VerseAudioPlayer {
   AudioPlayer get _audioPlayer {
     if (_player == null) {
       final p = AudioPlayer(
-        handleInterruptions: true,
-        handleAudioSessionActivation: true,
+        handleInterruptions: false,
+        handleAudioSessionActivation: false,
       );
       _player = p;
       _ensureSubscriptions(p);
@@ -494,7 +498,7 @@ class VerseAudioPlayer {
       if (state.processingState == ProcessingState.completed) {
         _handleTrackComplete();
       } else if (state.processingState == ProcessingState.idle) {
-        if (!_isAdvancingSurah && !_isPreparingNewTrack && !_isSingleWordMode) {
+        if (!_isAdvancingSurah && !_isPreparingNewTrack) {
           _resetStopped();
         }
       } else if (state.playing) {
@@ -508,7 +512,12 @@ class VerseAudioPlayer {
           _setWordIndex(0);
         }
       } else if (!state.playing && !isBuffering && !_isAdvancingSurah && !_isPreparingNewTrack) {
-        _setPlaying(false);
+        if (_isSingleWordMode) {
+          // If single-word playback paused or finished playing, reset cleanly so mic software-mute disengages!
+          _resetStopped();
+        } else {
+          _setPlaying(false);
+        }
       }
     });
   }
@@ -640,7 +649,9 @@ class VerseAudioPlayer {
         endMs = startMs + (span * 750);
       }
 
-      _targetWordEndMs = endMs;
+      // In ClippingAudioSource, player position starts at 0ms and ends at clipDurationMs!
+      final int clipDurationMs = (endMs - startMs).clamp(200, 30000);
+      _targetWordEndMs = clipDurationMs;
 
       if (session != _sessionId) {
         _isPreparingNewTrack = false;
@@ -666,6 +677,15 @@ class VerseAudioPlayer {
       _setBuffering(false);
       _setPlaying(true);
       _setWordIndex(wordIndex);
+
+      // Safety timeout: guarantees playback stops even if ExoPlayer drops EOF or completed event
+      _singleWordSafetyTimer?.cancel();
+      _singleWordSafetyTimer =
+          Timer(Duration(milliseconds: clipDurationMs + 300), () {
+        if (_isSingleWordMode) {
+          unawaited(stop());
+        }
+      });
 
       await player.play();
     } on PlatformException catch (e, stack) {
@@ -1011,6 +1031,8 @@ class VerseAudioPlayer {
   /// Stops playback and clears all active audio states.
   Future<void> stop() async {
     final int session = ++_sessionId;
+    _singleWordSafetyTimer?.cancel();
+    _singleWordSafetyTimer = null;
     try {
       await _player?.stop();
     } catch (e) {
@@ -1022,6 +1044,8 @@ class VerseAudioPlayer {
   }
 
   void _resetStopped({bool triggerError = false}) {
+    _singleWordSafetyTimer?.cancel();
+    _singleWordSafetyTimer = null;
     final bool wasPlaying = _isPlaying;
     _isPlaying = false;
     _isPaused = false;
@@ -1039,10 +1063,10 @@ class VerseAudioPlayer {
     _activeAyah = null;
     _activeSurah = null;
     _isBuffering = false;
+    _isSingleWordMode = false;
     if (wasPlaying) {
       onPlayingChanged?.call(false);
     }
-    _isSingleWordMode = false;
     _notifyProgress();
     QuranAudioHandler.instance.resetState();
 

@@ -263,6 +263,18 @@ class AppState extends ChangeNotifier {
     await prefs.setBool('auto_talqin_enabled', value);
   }
 
+  /// Global flag tracking whether microphone recording is currently active.
+  /// Used across audio services to prevent audio session / audio focus hijacking.
+  bool isRecording = false;
+  final ValueNotifier<bool> isRecordingNotifier = ValueNotifier<bool>(false);
+
+  void setIsRecording(bool value) {
+    if (isRecording != value) {
+      isRecording = value;
+      isRecordingNotifier.value = value;
+    }
+  }
+
   Future<void> setMaglisUserName(String name) async {
     final clean = name.trim().toUpperCase();
     final truncated = clean.length > 4 ? clean.substring(0, 4) : clean;

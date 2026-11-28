@@ -572,6 +572,7 @@ class _OrchestratorState extends State<_Orchestrator>
       if (_isRecording) {
         _isRecording = false;
         _isToggling = false;
+        AppState.instance.setIsRecording(false);
         _maglisBroadcastThrottle?.cancel();
         await _audio.stop();
         _engine.resetBuffer();
@@ -1053,6 +1054,7 @@ class _OrchestratorState extends State<_Orchestrator>
       DebugLogger.logSimple('AUDIO', '❌ ERROR: $e');
       if (mounted) {
         setState(() => _isRecording = false);
+        AppState.instance.setIsRecording(false);
         AppState.instance.showBanner(AppBannerInfo(
           id: 'audio_stream_error',
           messageAr: 'خطأ في الميكروفون: $e',
@@ -1081,13 +1083,16 @@ class _OrchestratorState extends State<_Orchestrator>
       } else if (!MistakeAudioService.instance.isPlaying &&
           !IqroAudioService.instance.isPlaying) {
         _audio.clearBuffer();
-        _engine.resetBuffer();
-        MadDurationMeter.instance.reset();
-        // Only re-open stream if it was stopped for full verse audio
-        if (!QuranAudioService.instance.isSingleWordMode &&
-            !kIsWeb &&
-            defaultTargetPlatform == TargetPlatform.android) {
-          _startAudioRecordingStream();
+        if (!QuranAudioService.instance.isSingleWordMode) {
+          _engine.resetBuffer();
+          MadDurationMeter.instance.reset();
+          if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+            _startAudioRecordingStream();
+          }
+        } else {
+          // In single-word / Auto-Talqin prompt mode:
+          // Audio playback just ended! Resume ASR matching immediately.
+          _resetStuckWatchdog();
         }
       }
     }
@@ -1167,6 +1172,7 @@ class _OrchestratorState extends State<_Orchestrator>
           setState(() {
             _isRecording = false;
           });
+          AppState.instance.setIsRecording(false);
         }
       } else {
         if (!await _ensureMicPermission(PermissionReason.tracking)) {
@@ -1191,6 +1197,7 @@ class _OrchestratorState extends State<_Orchestrator>
         if (AppState.instance.isIqroMode) {
           IqroController.instance.resetSessionBuffer();
           if (mounted) setState(() => _isRecording = true);
+          AppState.instance.setIsRecording(true);
           _resetStuckWatchdog();
           MistakeAudioService.instance.resetRingBuffer();
           await _startAudioRecordingStream();
@@ -1293,6 +1300,7 @@ class _OrchestratorState extends State<_Orchestrator>
             ));
           }
           if (mounted) setState(() => _isRecording = true);
+          AppState.instance.setIsRecording(true);
           _resetStuckWatchdog();
           _onControllerProgressTick();
           _broadcastMaglisProgress();
@@ -1306,6 +1314,7 @@ class _OrchestratorState extends State<_Orchestrator>
         setState(() {
           _isRecording = false;
         });
+        AppState.instance.setIsRecording(false);
         AppState.instance.showBanner(AppBannerInfo(
           id: 'record_error',
           messageAr: 'خطأ في بدء التسجيل: $e',
@@ -1323,6 +1332,7 @@ class _OrchestratorState extends State<_Orchestrator>
     if (!_isRecording) return;
     _isRecording = false;
     _isToggling = false;
+    AppState.instance.setIsRecording(false);
     _resetStuckWatchdog();
     _maglisBroadcastThrottle?.cancel();
     MistakeAudioService.instance.flushPendingAndResetRing();
