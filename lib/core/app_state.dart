@@ -14,8 +14,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'highlighting_controller.dart';
 import '../audio/quran_audio_service.dart';
 
-// Supported UI languages: Indonesia and English.
-enum AppLanguage { id, en }
+// Supported UI international languages: Indonesia, English, Arabic, Malay, Turkish, Urdu, French, Russian.
+enum AppLanguage { id, en, ar, ms, tr, ur, fr, ru }
 
 // Application Mode: Word Checker (Sherpa) vs Tajweed (Muaalem)
 enum AppMode { wordChecker, tajweed }
@@ -168,14 +168,12 @@ class AppState extends ChangeNotifier {
   AppLanguage get lang => _lang;
   bool get isIndonesian => _lang == AppLanguage.id;
   bool get isEnglish => _lang == AppLanguage.en;
-  bool get isArabic => false;
+  bool get isArabic => _lang == AppLanguage.ar;
+  bool get isRtlLanguage => _lang == AppLanguage.ar || _lang == AppLanguage.ur;
 
   void toggleLanguage() async {
-    _lang = _lang == AppLanguage.id ? AppLanguage.en : AppLanguage.id;
-    languageNotifier.value = _lang;
-    notifyListeners();
-    final prefs = await _getPrefs();
-    await prefs.setString('lang', _lang.name);
+    final nextIndex = (_lang.index + 1) % AppLanguage.values.length;
+    setLanguage(AppLanguage.values[nextIndex]);
   }
 
   void setLanguage(AppLanguage language) async {
@@ -231,6 +229,25 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     final prefs = await _getPrefs();
     await prefs.setBool('mistake_alert_enabled', value);
+  }
+
+  /// Mode cakupan talqin suara saat pembaca berhenti/lupa.
+  /// - `1`: 1 kata (default cepat)
+  /// - `2`: 2 kata
+  /// - `3`: 3 kata
+  /// - `waqaf`: sampai tanda waqaf / tanda berhenti terdekat
+  /// - `ayah`: 1 ayat penuh (sisa ayat)
+  String _talqinLengthMode = '1';
+  String get talqinLengthMode => _talqinLengthMode;
+  final ValueNotifier<String> talqinLengthNotifier = ValueNotifier<String>('1');
+
+  Future<void> setTalqinLengthMode(String mode) async {
+    if (_talqinLengthMode == mode) return;
+    _talqinLengthMode = mode;
+    talqinLengthNotifier.value = mode;
+    notifyListeners();
+    final prefs = await _getPrefs();
+    await prefs.setString('talqin_length_mode', mode);
   }
 
   bool _autoTalqinEnabled = false;
@@ -950,8 +967,12 @@ class AppState extends ChangeNotifier {
       final prefs = await _getPrefs();
 
       if (prefs.containsKey('lang')) {
-        _lang =
-            prefs.getString('lang') == 'en' ? AppLanguage.en : AppLanguage.id;
+        final langStr = prefs.getString('lang');
+        try {
+          _lang = AppLanguage.values.firstWhere((l) => l.name == langStr);
+        } catch (_) {
+          _lang = (langStr == 'en') ? AppLanguage.en : AppLanguage.id;
+        }
       }
       if (prefs.containsKey('theme')) {
         final themeStr = prefs.getString('theme');
@@ -988,6 +1009,8 @@ class AppState extends ChangeNotifier {
       _mistakeAlertEnabled = prefs.getBool('mistake_alert_enabled') ?? true;
       _autoTalqinEnabled = prefs.getBool('auto_talqin_enabled') ?? false;
       autoTalqinNotifier.value = _autoTalqinEnabled;
+      _talqinLengthMode = prefs.getString('talqin_length_mode') ?? '1';
+      talqinLengthNotifier.value = _talqinLengthMode;
 
       final seenBanners = prefs.getStringList('seen_banner_ids');
       if (seenBanners != null) {

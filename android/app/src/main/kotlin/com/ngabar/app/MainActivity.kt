@@ -364,11 +364,12 @@ class MainActivity : FlutterActivity() {
                     val text = call.argument<String>("text") ?: ""
                     val utteranceId = call.argument<String>("utteranceId") ?: "iqro_tts"
                     val rate = (call.argument<Double>("rate") ?: 0.8).toFloat()
+                    val lang = call.argument<String>("lang") ?: "ar"
                     if (text.isBlank()) {
                         result.success(false)
                         return@setMethodCallHandler
                     }
-                    ensureIqroTtsReady { available ->
+                    ensureIqroTtsReady(lang) { available ->
                         if (!available) {
                             result.success(false)
                             return@ensureIqroTtsReady
@@ -377,6 +378,17 @@ class MainActivity : FlutterActivity() {
                             val tts = iqroTts ?: run {
                                 result.success(false)
                                 return@ensureIqroTtsReady
+                            }
+                            val locale = if (lang.startsWith("id")) {
+                                Locale("id", "ID")
+                            } else {
+                                Locale("ar", "SA")
+                            }
+                            var langRes = tts.setLanguage(locale)
+                            if (langRes == TextToSpeech.LANG_MISSING_DATA ||
+                                langRes == TextToSpeech.LANG_NOT_SUPPORTED
+                            ) {
+                                langRes = tts.setLanguage(Locale("ar"))
                             }
                             tts.setSpeechRate(rate)
                             tts.setPitch(1.0f)
@@ -399,8 +411,15 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun ensureIqroTtsReady(callback: (Boolean) -> Unit) {
+    private fun ensureIqroTtsReady(lang: String = "ar", callback: (Boolean) -> Unit) {
         if (iqroTtsReady && iqroTts != null) {
+            val locale = if (lang.startsWith("id")) Locale("id", "ID") else Locale("ar", "SA")
+            try {
+                var langRes = iqroTts?.setLanguage(locale)
+                if (langRes == TextToSpeech.LANG_MISSING_DATA || langRes == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    iqroTts?.setLanguage(Locale("ar"))
+                }
+            } catch (_: Throwable) {}
             callback(true)
             return
         }
@@ -417,12 +436,17 @@ class MainActivity : FlutterActivity() {
                     var ok = false
                     if (status == TextToSpeech.SUCCESS && ttsEngine != null) {
                         try {
-                            val idLocale = Locale("id", "ID")
-                            var langRes = ttsEngine.setLanguage(idLocale)
+                            val arLocale = Locale("ar", "SA")
+                            var langRes = ttsEngine.setLanguage(arLocale)
                             if (langRes == TextToSpeech.LANG_MISSING_DATA ||
                                 langRes == TextToSpeech.LANG_NOT_SUPPORTED
                             ) {
-                                langRes = ttsEngine.setLanguage(Locale("in", "ID"))
+                                langRes = ttsEngine.setLanguage(Locale("ar"))
+                            }
+                            if (langRes == TextToSpeech.LANG_MISSING_DATA ||
+                                langRes == TextToSpeech.LANG_NOT_SUPPORTED
+                            ) {
+                                langRes = ttsEngine.setLanguage(Locale("id", "ID"))
                             }
                             ok = langRes != TextToSpeech.LANG_MISSING_DATA &&
                                 langRes != TextToSpeech.LANG_NOT_SUPPORTED

@@ -11,6 +11,7 @@ import '../core/app_state.dart';
 import '../core/highlighting_controller.dart';
 import '../core/platform_utils.dart';
 import '../maglis/maglis_controller.dart';
+import '../ui/widgets/dialogs/ayah_detail_sheet.dart';
 import 'mushaf_overlays.dart';
 import 'mushaf_provider.dart';
 
@@ -1013,11 +1014,12 @@ class _MushafViewState extends State<MushafView>
   void _onDecorationTap(QvpDecorationInfo dec) {
     if (dec.surah > 0 && dec.ayah > 0) {
       AppState.instance.markMushafAudioAyahClicked();
-      QuranInteractionService.toggleAyahAudio(
+      AyahDetailSheet.show(
+        context,
         surah: dec.surah,
         ayah: dec.ayah,
-        controller: widget.controller,
-        isRecording: widget.isRecording,
+        arabicText:
+            'سورة ${QuranMetadata.getSurahNameArabic(dec.surah)} : ${dec.ayah}',
       );
     }
   }

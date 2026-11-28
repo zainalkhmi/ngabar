@@ -70,6 +70,7 @@ flutter:
     - assets/iqro/iqro_data.json
     - assets/iqro/iqro_quran_snippets.json
     - assets/iqro/audio/
+    - assets/audio/
 
 
   fonts:

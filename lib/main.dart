@@ -494,14 +494,19 @@ class _OrchestratorState extends State<_Orchestrator>
       required bool isBuffering,
       bool? isPaused,
     }) {
-      _ctrl?.applyAudioProgress(
-        surah: surah,
-        ayah: ayah,
-        wordIndex: wordIndex,
-        isPlaying: isPlaying,
-        isBuffering: isBuffering,
-        isPaused: isPaused,
-      );
+      // During active recording (e.g. Auto-Talqin single-word prompt), do NOT
+      // hijack the ASR controller with audio playback state. The controller
+      // must remain exclusively in ASR tracking mode so detection never freezes.
+      if (!_isRecording) {
+        _ctrl?.applyAudioProgress(
+          surah: surah,
+          ayah: ayah,
+          wordIndex: wordIndex,
+          isPlaying: isPlaying,
+          isBuffering: isBuffering,
+          isPaused: isPaused,
+        );
+      }
       AppState.instance.updateAudioState(
         surah: surah,
         ayah: ayah,
@@ -1061,20 +1066,27 @@ class _OrchestratorState extends State<_Orchestrator>
 
   void _onVerseAudioPlayingChanged(bool isAudio) {
     if (_isRecording) {
+      // During active recording, single-word audition / Auto-Talqin must NEVER
+      // stop/restart the hardware microphone. The software mute in
+      // _startAudioRecordingStream (line 1032) already safely drops mic chunks
+      // while QuranAudioService.instance.isPlaying is true, preventing speaker echo.
+      // Stopping and restarting the hardware mic on Android within 500ms breaks
+      // AudioRecord and permanently freezes AI detection!
       if (isAudio) {
-        // While verse audio is playing on Android, release the hardware mic
-        // so playback doesn't conflict with capture or get invalidated by Android OS.
-        if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-          _audio.stop().catchError((_) {});
+        if (!QuranAudioService.instance.isSingleWordMode) {
+          if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+            _audio.stop().catchError((_) {});
+          }
         }
       } else if (!MistakeAudioService.instance.isPlaying &&
           !IqroAudioService.instance.isPlaying) {
-        // Verse audio has stopped:
         _audio.clearBuffer();
         _engine.resetBuffer();
         MadDurationMeter.instance.reset();
-        // On Android, seamlessly re-open the mic stream so recitation works immediately!
-        if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        // Only re-open stream if it was stopped for full verse audio
+        if (!QuranAudioService.instance.isSingleWordMode &&
+            !kIsWeb &&
+            defaultTargetPlatform == TargetPlatform.android) {
           _startAudioRecordingStream();
         }
       }

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import '../core/app_state.dart';
 import '../core/highlighting_controller.dart';
+import '../ui/widgets/dialogs/ayah_detail_sheet.dart';
 import 'verse_span_builder.dart';
 
 /// Displays a single Quranic verse (Ayah) with word-by-word highlighting.
@@ -634,6 +635,16 @@ class _VerseRowState extends State<VerseRow> {
                   controller: widget.controller,
                   onTap: widget.onTap,
                 ),
+        onLongPress: widget.isAutoScrolling
+            ? null
+            : () {
+                AyahDetailSheet.show(
+                  context,
+                  surah: widget.verse.surah,
+                  ayah: widget.verse.ayah,
+                  arabicText: widget.verse.uthmaniWords.join(' '),
+                );
+              },
         child: Directionality(
           textDirection: TextDirection.rtl,
           child: Container(
@@ -715,6 +726,26 @@ class _VerseRowState extends State<VerseRow> {
                           onTapVerse: widget.onTap,
                           isPlaying: isAudioPlaying,
                           isBuffering: isAudioBuffering,
+                        ),
+                        const SizedBox(height: 2),
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            AyahDetailSheet.show(
+                              context,
+                              surah: widget.verse.surah,
+                              ayah: widget.verse.ayah,
+                              arabicText: widget.verse.uthmaniWords.join(' '),
+                            );
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Icon(
+                              Icons.auto_stories_rounded,
+                              size: 15,
+                              color: c.textSecondary.withValues(alpha: 0.7),
+                            ),
+                          ),
                         ),
                       ],
                       GestureDetector(

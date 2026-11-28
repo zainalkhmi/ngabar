@@ -39,18 +39,31 @@ class IqroCellData {
     this.mushafArabic,
   });
 
-  factory IqroCellData.fromJson(Map<String, dynamic> json) {
+  factory IqroCellData.fromJson(Map<String, dynamic> json, {int jilid = 1}) {
     final pos = json['position'] as Map<String, dynamic>? ?? const {};
     final arabic = (json['arabic'] as String? ?? '').trim();
-    final bool rawInQuran = json['inQuran'] as bool? ?? false;
-    final snippet = IqroTajweedService.instance.resolveSnippetSync(arabic);
-    final bool isQuran = rawInQuran ||
-        arabic.contains('○') ||
+    // Di Iqro 1 - 3 TIDAK ADA potongan ayat Al-Qur'an (murni latihan huruf & kata).
+    // Pada Iqro 4 - 6, hanya kalimat/ayat Al-Qur'an asli yang memiliki tanda waqaf/ayat ('○', '۝')
+    // atau potongan ayat panjang (>= 3 kata) yang diakui sebagai ayat Al-Qur'an.
+    // Latihan kata tunggal (seperti بَبَذِرٍ, وَتَنزِعُ, عَبْدِنَا, تَّاً, ثَّاً, جَّجاً) BUKAN ayat Al-Qur'an.
+    final wordCount = arabic
+        .replaceAll(RegExp(r'[\.\,\-\–○\۝\…\s]+'), ' ')
+        .trim()
+        .split(' ')
+        .where((w) => w.isNotEmpty)
+        .length;
+    final bool hasQuranMarks = arabic.contains('○') ||
         arabic.contains('۝') ||
         arabic.contains('...') ||
-        arabic.contains('…') ||
-        snippet != null ||
-        IqroTajweedService.instance.hasQuranSnippet(arabic);
+        arabic.contains('…');
+
+    final bool isQuran = jilid >= 4 &&
+        ((hasQuranMarks && wordCount >= 2) ||
+            (wordCount >= 3 &&
+                IqroTajweedService.instance.resolveSnippetSync(arabic) != null));
+
+    final snippet =
+        isQuran ? IqroTajweedService.instance.resolveSnippetSync(arabic) : null;
 
     return IqroCellData(
       orderId: (json['order_id'] as num?)?.toInt() ?? 0,
@@ -182,7 +195,7 @@ class IqroRepository {
     final rawContent = pageJson['content'] as List<dynamic>? ?? const [];
     final cells = rawContent
         .whereType<Map<String, dynamic>>()
-        .map(IqroCellData.fromJson)
+        .map((m) => IqroCellData.fromJson(m, jilid: jilid))
         .where((c) => c.arabic.isNotEmpty)
         .toList();
 

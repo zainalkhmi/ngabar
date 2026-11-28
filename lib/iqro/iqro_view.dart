@@ -253,6 +253,7 @@ class _IqroViewState extends State<IqroView>
                                     IqroAudioService.instance.startAutoPlayPage(
                                       pageData.content,
                                       startIndex: ctrl.activeIndex,
+                                      jilid: pageData.jilid,
                                       onCellActive: (idx) =>
                                           ctrl.selectCell(idx),
                                     );
@@ -785,10 +786,13 @@ class _IqroViewState extends State<IqroView>
         }
         ctrl.selectCell(flatIndex);
         if (!ctrl.isExamMode) {
+          // Di Iqro 1 - 3 tidak ada potongan ayat Al-Qur'an (murni huruf & kata latihan hijaiyah).
+          // Set inQuran hanya benar jika jilid >= 4.
+          final isActualQuran = (ctrl.currentPageData?.jilid ?? 1) >= 4 && cell.inQuran;
           IqroAudioService.instance.speakArabic(
             cell.arabic,
             latinText: cell.latin,
-            inQuran: cell.inQuran,
+            inQuran: isActualQuran,
           );
         }
       },
@@ -848,8 +852,9 @@ class _IqroViewState extends State<IqroView>
                   const SizedBox.shrink(),
 
                 // Qur'an / Latihan badge
-                // Qur'an badge (only when cell is Quranic verse; never clutter exercise cells)
-                if (cell.inQuran)
+                // Badge Qur'an HANYA muncul pada Iqro 4, 5, 6 yang memuat potongan ayat Al-Qur'an asli.
+                // Pada Iqro 1 - 3 tidak ada badge Qur'an karena murni latihan pengenalan huruf/kata.
+                if (jilid >= 4 && cell.inQuran)
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
                     decoration: BoxDecoration(
@@ -896,7 +901,7 @@ class _IqroViewState extends State<IqroView>
                         .withValues(alpha: isDark ? 0.9 : 0.8),
                   )
                 else
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 16),
               ],
             ),
             const SizedBox(height: 2),
@@ -904,16 +909,13 @@ class _IqroViewState extends State<IqroView>
               cell: cell,
               isActive: isActive,
               isDark: isDark,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: _buildCellArabicText(
-                  cell: cell,
-                  isActive: isActive,
-                  isDark: isDark,
-                  textColor: textColor,
-                  ctrl: ctrl,
-                  flatIndex: flatIndex,
-                ),
+              child: _buildCellArabicText(
+                cell: cell,
+                isActive: isActive,
+                isDark: isDark,
+                textColor: textColor,
+                ctrl: ctrl,
+                flatIndex: flatIndex,
               ),
             ),
             if (_showLatin && !ctrl.isExamMode && cell.latin.isNotEmpty) ...[
@@ -959,17 +961,28 @@ class _IqroViewState extends State<IqroView>
     final bool hasDots = raw.contains('...') || raw.contains('…');
     final bool hasCircle = raw.contains('○') || raw.contains('۝');
 
-    // If marked as Quran and an authentic Mushaf text slice exists, use the Mushaf's exact Uthmani text!
-    final String cleanWords = (cell.inQuran &&
-            cell.mushafArabic != null &&
-            cell.mushafArabic!.isNotEmpty)
-        ? cell.mushafArabic!
-        : raw
-            .replaceAll('○', '')
-            .replaceAll('۝', '')
-            .replaceAll('...', '')
-            .replaceAll('…', '')
-            .trim();
+    // Use the cell's intended Arabic text from Iqro syllabus, ensuring it never replaces
+    // a short 1-word or 2-word exercise cell with an entire long Ayah paragraph.
+    // If mushafArabic is present, only adopt it when word counts roughly match.
+    final rawClean = raw
+        .replaceAll('○', '')
+        .replaceAll('۝', '')
+        .replaceAll('...', '')
+        .replaceAll('…', '')
+        .trim();
+    final rawWordCount = rawClean.split(' ').where((w) => w.isNotEmpty).length;
+
+    String cleanWords = rawClean;
+    if (cell.inQuran &&
+        cell.mushafArabic != null &&
+        cell.mushafArabic!.isNotEmpty) {
+      final mushafWordCount =
+          cell.mushafArabic!.split(' ').where((w) => w.isNotEmpty).length;
+      // Only swap if word count is similar (preventing a 1-word cell being replaced by a 20-word verse)
+      if ((mushafWordCount - rawWordCount).abs() <= 1) {
+        cleanWords = cell.mushafArabic!;
+      }
+    }
 
     final baseFontSize = _calcArabicFontSize(cleanWords, cell.inQuran);
     final words = cleanWords.split(' ').where((w) => w.isNotEmpty).toList();
@@ -1184,14 +1197,14 @@ class _IqroViewState extends State<IqroView>
   static double _calcArabicFontSize(String text, bool inQuran) {
     final clean = text.replaceAll(RegExp(r'[\u064B-\u065F\u0670\u0640\s]'), '');
     if (inQuran) {
-      if (clean.length > 25) return 23;
-      if (clean.length > 15) return 26;
-      return 29;
+      if (clean.length > 25) return 19;
+      if (clean.length > 15) return 22;
+      return 25;
     }
-    if (clean.length <= 2) return 36;
-    if (clean.length <= 4) return 31;
-    if (clean.length <= 6) return 27;
-    return 24;
+    if (clean.length <= 2) return 32;
+    if (clean.length <= 4) return 28;
+    if (clean.length <= 6) return 25;
+    return 22;
   }
 
   void _showExamReportSheet(

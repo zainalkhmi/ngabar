@@ -69,16 +69,19 @@ class QuranAudioService {
   static Future<String> ensureAyahDownloaded(int surah, int ayah) =>
       VerseAudioPlayer.ensureAyahDownloaded(surah, ayah);
 
-  /// Plays an individual word alone using Al-Husary's recitation from MP3Quran.
+  /// Plays an individual word or word phrase using Al-Husary's recitation from MP3Quran.
+  /// If [endWordIndex] is supplied, clips audio from [wordIndex] through [endWordIndex].
   Future<void> playWord({
     required int surah,
     required int ayah,
     required int wordIndex,
+    int? endWordIndex,
   }) async {
     await _player.playWord(
       surah: surah,
       ayah: ayah,
       wordIndex: wordIndex,
+      endWordIndex: endWordIndex,
     );
   }
 
@@ -539,11 +542,12 @@ class VerseAudioPlayer {
     }
   }
 
-  /// Plays a single word in [ayah] of [surah] recited by  Mahmoud Khalil Al-Husary.
+  /// Plays a single word or span of words in [ayah] of [surah] recited by Mahmoud Khalil Al-Husary.
   Future<void> playWord({
     required int surah,
     required int ayah,
     required int wordIndex,
+    int? endWordIndex,
   }) async {
     final int session = ++_sessionId;
 
@@ -577,17 +581,29 @@ class VerseAudioPlayer {
 
       final ayahTiming = surahTiming?.getAyah(ayah);
       WordTiming? targetWord;
+      WordTiming? endWord;
+      final int lastWordTarget = (endWordIndex != null && endWordIndex >= wordIndex)
+          ? endWordIndex
+          : wordIndex;
+
       if (ayahTiming != null && ayahTiming.words.isNotEmpty) {
         for (final w in ayahTiming.words) {
           if (w.wordIndex == wordIndex) {
             targetWord = w;
-            break;
+          }
+          if (w.wordIndex == lastWordTarget) {
+            endWord = w;
           }
         }
         if (targetWord == null &&
             wordIndex >= 0 &&
             wordIndex < ayahTiming.words.length) {
           targetWord = ayahTiming.words[wordIndex];
+        }
+        if (endWord == null &&
+            lastWordTarget >= 0 &&
+            lastWordTarget < ayahTiming.words.length) {
+          endWord = ayahTiming.words[lastWordTarget];
         }
       }
 
@@ -612,7 +628,7 @@ class VerseAudioPlayer {
       int endMs = 2000;
       if (targetWord != null) {
         startMs = targetWord.startMs;
-        endMs = targetWord.endMs;
+        endMs = endWord?.endMs ?? targetWord.endMs;
       } else if (ayahTiming != null && ayahTiming.words.isNotEmpty) {
         final last = ayahTiming.words.last;
         startMs = last.startMs;
@@ -620,7 +636,8 @@ class VerseAudioPlayer {
       } else {
         // Fallback: estimate bounded word slice
         startMs = (wordIndex * 600).clamp(0, 30000);
-        endMs = startMs + 800;
+        final span = (lastWordTarget - wordIndex + 1).clamp(1, 10);
+        endMs = startMs + (span * 750);
       }
 
       _targetWordEndMs = endMs;
@@ -1005,8 +1022,9 @@ class VerseAudioPlayer {
   }
 
   void _resetStopped({bool triggerError = false}) {
+    final bool wasPlaying = _isPlaying;
+    _isPlaying = false;
     _isPaused = false;
-    _isSingleWordMode = false;
     _targetWordIndex = null;
     _targetWordEndMs = null;
     _pausedSurah = null;
@@ -1021,10 +1039,10 @@ class VerseAudioPlayer {
     _activeAyah = null;
     _activeSurah = null;
     _isBuffering = false;
-    if (_isPlaying) {
-      _isPlaying = false;
+    if (wasPlaying) {
       onPlayingChanged?.call(false);
     }
+    _isSingleWordMode = false;
     _notifyProgress();
     QuranAudioHandler.instance.resetState();
 

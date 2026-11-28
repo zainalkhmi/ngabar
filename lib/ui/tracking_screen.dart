@@ -210,6 +210,7 @@ class _TrackingScreenState extends State<TrackingScreen>
               widget.controller.activeAyah.value ??
               1;
       _lastAyah = targetAyah;
+      _lastProgressWordKey = -1;
       _lastTalqinWordKey = -1;
       _scheduleAutoTalqinCheck(forceReset: true);
     } else if (!widget.isRecording && oldWidget.isRecording) {
@@ -241,6 +242,49 @@ class _TrackingScreenState extends State<TrackingScreen>
     }
   }
 
+  /// Resolves the current active or lead word index (0-based in active Ayah).
+  /// During recording, scans the store for the first unread word so Auto-Talqin
+  /// and MadMeter accurately track the exact word being recited in real time.
+  int? _resolveActiveLeadWordIndex({int? surah, int? ayah}) {
+    if (widget.controller.isAudioActive) {
+      return widget.controller.audioWordIndex;
+    }
+    if (widget.controller.isRemoteReciting) {
+      return widget.controller.activeWordIndex;
+    }
+
+    final int s = surah ??
+        (widget.controller.targetSurah > 0
+            ? widget.controller.targetSurah
+            : AppState.instance.lastSurah);
+    final int a = ayah ??
+        (widget.controller.activeAyah.value ?? AppState.instance.lastAyah);
+
+    final verse = widget.controller.repository.getVerse(s, a);
+    if (verse == null || verse.uthmaniWords.isEmpty) return null;
+
+    final int totalWords = verse.uthmaniWords.length;
+
+    // 1. Try controller's built-in getLeadWordIndex
+    final lead = widget.controller.getLeadWordIndex(
+      surah: s,
+      ayah: a,
+      totalWords: totalWords,
+      isRecording: widget.isRecording,
+    );
+    if (lead != null && lead < totalWords) return lead;
+
+    // 2. Direct scan: first word that has not been read yet
+    for (int i = 0; i < totalWords; i++) {
+      if (!widget.controller.isWordRead(a, i, surah: s)) {
+        return i;
+      }
+    }
+
+    // All words in this ayah are read
+    return null;
+  }
+
   void _scheduleAutoTalqinCheck({bool forceReset = false}) {
     final app = AppState.instance;
     if (!widget.isRecording ||
@@ -248,21 +292,46 @@ class _TrackingScreenState extends State<TrackingScreen>
         !app.autoTalqinEnabled ||
         MaglisController.instance.inSession) {
       _autoTalqinTimer?.cancel();
+      _autoTalqinTimer = null;
       return;
     }
 
-    final int s = widget.controller.targetSurah > 0
+    int targetS = widget.controller.targetSurah > 0
         ? widget.controller.targetSurah
         : app.lastSurah;
-    final int a = widget.controller.activeAyah.value ?? app.lastAyah;
-    final int w = widget.controller.activeWordIndex ?? 0;
-    final int key = QuranCoordinate.packWordKey(s, a, w);
+    int targetA = widget.controller.activeAyah.value ?? app.lastAyah;
+    int? leadW = _resolveActiveLeadWordIndex(surah: targetS, ayah: targetA);
 
-    if (!forceReset && key == _lastProgressWordKey && _autoTalqinTimer != null) {
+    int targetW;
+    if (leadW != null) {
+      targetW = leadW;
+    } else {
+      // Current ayah is completed: target next ayah's first word
+      final maxAyahs = QuranMetadata.getAyahCount(targetS);
+      if (targetA < maxAyahs) {
+        targetA++;
+        targetW = 0;
+      } else if (targetS < 114) {
+        targetS++;
+        targetA = 1;
+        targetW = 0;
+      } else {
+        _autoTalqinTimer?.cancel();
+        _autoTalqinTimer = null;
+        return;
+      }
+    }
+
+    final int progressKey =
+        QuranCoordinate.packWordKey(targetS, targetA, targetW);
+
+    if (!forceReset &&
+        progressKey == _lastProgressWordKey &&
+        _autoTalqinTimer != null) {
       return;
     }
-    _lastProgressWordKey = key;
-    if (forceReset || key != _lastTalqinWordKey) {
+    _lastProgressWordKey = progressKey;
+    if (forceReset || progressKey != _lastTalqinWordKey) {
       _lastTalqinWordKey = -1;
     }
 
@@ -275,35 +344,88 @@ class _TrackingScreenState extends State<TrackingScreen>
         return;
       }
 
-      int targetS = widget.controller.targetSurah > 0
+      int currentS = widget.controller.targetSurah > 0
           ? widget.controller.targetSurah
           : AppState.instance.lastSurah;
-      int targetA =
+      int currentA =
           widget.controller.activeAyah.value ?? AppState.instance.lastAyah;
-      int nextW = (widget.controller.activeWordIndex ?? -1) + 1;
+      int? currentLead =
+          _resolveActiveLeadWordIndex(surah: currentS, ayah: currentA);
 
-      final verse = widget.controller.repository.getVerse(targetS, targetA);
-      if (verse != null && nextW >= verse.uthmaniWords.length) {
-        final maxAyahs = QuranMetadata.getAyahCount(targetS);
-        if (targetA < maxAyahs) {
-          targetA++;
-          nextW = 0;
-        } else if (targetS < 114) {
-          targetS++;
-          targetA = 1;
-          nextW = 0;
+      int wordToTalqin;
+      int ayahToTalqin = currentA;
+      int surahToTalqin = currentS;
+
+      if (currentLead != null) {
+        wordToTalqin = currentLead;
+      } else {
+        final maxAyahs = QuranMetadata.getAyahCount(currentS);
+        if (currentA < maxAyahs) {
+          ayahToTalqin = currentA + 1;
+          wordToTalqin = 0;
+        } else if (currentS < 114) {
+          surahToTalqin = currentS + 1;
+          ayahToTalqin = 1;
+          wordToTalqin = 0;
+        } else {
+          return;
         }
       }
 
       final int talqinKey =
-          QuranCoordinate.packWordKey(targetS, targetA, nextW);
+          QuranCoordinate.packWordKey(surahToTalqin, ayahToTalqin, wordToTalqin);
       if (talqinKey == _lastTalqinWordKey) return;
       _lastTalqinWordKey = talqinKey;
 
+      // Hitung batas kata akhir sesuai pengaturan pengguna:
+      // '1'     -> 1 kata
+      // '2'     -> 2 kata
+      // '3'     -> 3 kata
+      // 'waqaf' -> sampai tanda waqaf / tanda berhenti terdekat
+      // 'ayah'  -> sampai akhir ayat
+      int? endWordIndex;
+      final mode = AppState.instance.talqinLengthMode;
+      final verse = widget.controller.repository.getVerse(surahToTalqin, ayahToTalqin);
+      final int totalWordsInAyah = verse?.uthmaniWords.length ?? 0;
+
+      if (totalWordsInAyah > 0) {
+        if (mode == '2') {
+          endWordIndex = (wordToTalqin + 1).clamp(0, totalWordsInAyah - 1);
+        } else if (mode == '3') {
+          endWordIndex = (wordToTalqin + 2).clamp(0, totalWordsInAyah - 1);
+        } else if (mode == 'ayah') {
+          endWordIndex = totalWordsInAyah - 1;
+        } else if (mode == 'waqaf') {
+          // Cari waqaf mark (ـجـ, ـصلىـ, ـقلىـ, ـمـ, ـلاـ, ۘ, ۚ, ۖ, ۗ, ۛ, dll)
+          int foundWaqf = totalWordsInAyah - 1;
+          for (int w = wordToTalqin; w < totalWordsInAyah; w++) {
+            final wordStr = verse!.uthmaniWords[w];
+            if (wordStr.contains('\u06D6') || // صلى
+                wordStr.contains('\u06D7') || // قلى
+                wordStr.contains('\u06D8') || // لازم (م)
+                wordStr.contains('\u06D9') || // لا
+                wordStr.contains('\u06DA') || // ج
+                wordStr.contains('\u06DB') || // معانقة (ثلاث نقاط)
+                wordStr.contains('\u06DC') || // سكتة
+                wordStr.contains('ۚ') ||
+                wordStr.contains('ۗ') ||
+                wordStr.contains('ۖ') ||
+                wordStr.contains('ۘ') ||
+                wordStr.contains('ۙ') ||
+                wordStr.contains('ۛ')) {
+              foundWaqf = w;
+              break;
+            }
+          }
+          endWordIndex = foundWaqf;
+        }
+      }
+
       unawaited(QuranAudioService.instance.playWord(
-        surah: targetS,
-        ayah: targetA,
-        wordIndex: nextW,
+        surah: surahToTalqin,
+        ayah: ayahToTalqin,
+        wordIndex: wordToTalqin,
+        endWordIndex: endWordIndex,
       ));
     });
   }
@@ -316,7 +438,8 @@ class _TrackingScreenState extends State<TrackingScreen>
           : AppState.instance.lastSurah;
       final int a =
           widget.controller.activeAyah.value ?? AppState.instance.lastAyah;
-      final int w = widget.controller.activeWordIndex ?? 0;
+      final int? leadW = _resolveActiveLeadWordIndex(surah: s, ayah: a);
+      final int w = leadW ?? 0;
       final verse = widget.controller.repository.getVerse(s, a);
       if (verse != null && w >= 0 && w < verse.uthmaniWords.length) {
         MadDurationMeter.instance.updateActiveWord(
@@ -568,15 +691,26 @@ class _TrackingScreenState extends State<TrackingScreen>
                                     final int a =
                                         widget.controller.activeAyah.value ??
                                             app.lastAyah;
-                                    final int nextW =
-                                        (widget.controller.activeWordIndex ??
-                                                -1) +
-                                            1;
+                                    final int? leadW =
+                                        _resolveActiveLeadWordIndex(
+                                            surah: s, ayah: a);
+                                    int targetA = a;
+                                    int targetW = 0;
+                                    if (leadW != null) {
+                                      targetW = leadW;
+                                    } else {
+                                      final maxAyahs =
+                                          QuranMetadata.getAyahCount(s);
+                                      if (targetA < maxAyahs) {
+                                        targetA++;
+                                        targetW = 0;
+                                      }
+                                    }
                                     unawaited(
                                         QuranAudioService.instance.playWord(
                                       surah: s,
-                                      ayah: a,
-                                      wordIndex: nextW.clamp(0, 200),
+                                      ayah: targetA,
+                                      wordIndex: targetW,
                                     ));
                                   },
                                   child: Container(

@@ -13,10 +13,11 @@ extension type _SpeechSynthesisUtterance._(JSObject _) implements JSObject {
   external set onerror(JSFunction? value);
 }
 
-Future<bool> speakWebLatinTts({
+Future<bool> speakWebArabicTts({
   required String text,
   required double rate,
   required void Function() onComplete,
+  String lang = 'ar-SA',
 }) async {
   try {
     final synth = _window.getProperty<JSObject?>('speechSynthesis'.toJS);
@@ -25,7 +26,7 @@ Future<bool> speakWebLatinTts({
     synth.callMethod('cancel'.toJS);
 
     final utterance = _SpeechSynthesisUtterance(text)
-      ..lang = 'id-ID'
+      ..lang = lang
       ..rate = rate;
 
     var completed = false;
@@ -43,6 +44,19 @@ Future<bool> speakWebLatinTts({
   } catch (_) {
     return false;
   }
+}
+
+Future<bool> speakWebLatinTts({
+  required String text,
+  required double rate,
+  required void Function() onComplete,
+}) async {
+  return speakWebArabicTts(
+    text: text,
+    rate: rate,
+    onComplete: onComplete,
+    lang: 'id-ID',
+  );
 }
 
 void stopWebLatinTts() {

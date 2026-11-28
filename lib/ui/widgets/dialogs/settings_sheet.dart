@@ -7,8 +7,11 @@ import '../../../audio/screen_recording_service.dart';
 import '../../../core/app_state.dart';
 import '../../../core/highlighting_controller.dart';
 import '../../../core/subscription_service.dart';
+import '../../../core/quran_translation_service.dart';
+import 'app_language_sheet.dart';
 import 'dialog_service.dart';
 import 'subscription_paywall_sheet.dart';
+import 'translation_language_sheet.dart';
 
 // ══════════════════════════════════════════════════════════════════════════════
 // 1. SETTINGS TILE & DIVIDER
@@ -238,6 +241,48 @@ class QuranDownloadTile extends StatelessWidget {
 class SettingsSheet extends StatelessWidget {
   const SettingsSheet({super.key});
 
+  static String _getLangFlag(AppLanguage lang) {
+    switch (lang) {
+      case AppLanguage.id:
+        return '🇮🇩';
+      case AppLanguage.en:
+        return '🇬🇧';
+      case AppLanguage.ar:
+        return '🇸🇦';
+      case AppLanguage.ms:
+        return '🇲🇾';
+      case AppLanguage.tr:
+        return '🇹🇷';
+      case AppLanguage.ur:
+        return '🇵🇰';
+      case AppLanguage.fr:
+        return '🇫🇷';
+      case AppLanguage.ru:
+        return '🇷🇺';
+    }
+  }
+
+  static String _getLangLabel(AppLanguage lang) {
+    switch (lang) {
+      case AppLanguage.id:
+        return 'Indonesia';
+      case AppLanguage.en:
+        return 'English';
+      case AppLanguage.ar:
+        return 'العربية';
+      case AppLanguage.ms:
+        return 'Melayu';
+      case AppLanguage.tr:
+        return 'Türkçe';
+      case AppLanguage.ur:
+        return 'اردو';
+      case AppLanguage.fr:
+        return 'Français';
+      case AppLanguage.ru:
+        return 'Русский';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return AppBottomSheet(
@@ -410,16 +455,48 @@ class SettingsSheet extends StatelessWidget {
                       // 1. Language
                       SettingTile(
                         icon: Icons.language_rounded,
-                        title: app.isIndonesian ? 'Bahasa' : 'Language',
+                        title: app.isIndonesian ? 'Bahasa Aplikasi' : 'App Language',
                         c: c,
-                        trailing: AppSegmentedPillSelector(
-                          labels: const ['Indonesia', 'English'],
-                          selected: app.lang == AppLanguage.id ? 0 : 1,
-                          c: c,
-                          onSelected: (i) {
-                            app.setLanguage(i == 0 ? AppLanguage.id : AppLanguage.en);
-                          },
+                        trailing: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF10B981).withValues(
+                                alpha: isDark ? 0.20 : 0.12),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: const Color(0xFF10B981).withValues(
+                                  alpha: isDark ? 0.40 : 0.25),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                _getLangFlag(app.lang),
+                                style: const TextStyle(fontSize: 14),
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                _getLangLabel(app.lang),
+                                style: const TextStyle(
+                                  color: Color(0xFF10B981),
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              const SizedBox(width: 3),
+                              const Icon(
+                                Icons.arrow_drop_down_rounded,
+                                size: 16,
+                                color: Color(0xFF10B981),
+                              ),
+                            ],
+                          ),
                         ),
+                        onTap: () {
+                          AppLanguageSheet.show(context);
+                        },
                       ),
                       SettingDivider(c: c),
 
@@ -758,6 +835,102 @@ class SettingsSheet extends StatelessWidget {
                           onChanged: (val) => app.setAutoTalqinEnabled(val),
                         ),
                       ),
+                      if (app.autoTalqinEnabled) ...[
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 6),
+                          child: Row(
+                            children: [
+                              Text(
+                                isId
+                                    ? 'Cakupan Talqin:'
+                                    : (isAr ? 'مدى التلقين:' : 'Talqin Scope:'),
+                                style: TextStyle(
+                                  fontFamily: 'cairo',
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: c.textSecondary,
+                                ),
+                              ),
+                              const Spacer(),
+                              ValueListenableBuilder<String>(
+                                valueListenable: app.talqinLengthNotifier,
+                                builder: (context, currentMode, _) {
+                                  return Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: c.surface,
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: const Color(0xFF10B981)
+                                            .withValues(alpha: 0.35),
+                                      ),
+                                    ),
+                                    child: DropdownButtonHideUnderline(
+                                      child: DropdownButton<String>(
+                                        value: currentMode,
+                                        isDense: true,
+                                        dropdownColor: c.surfaceHigh,
+                                        icon: const Icon(
+                                          Icons.arrow_drop_down_rounded,
+                                          color: Color(0xFF10B981),
+                                          size: 20,
+                                        ),
+                                        style: TextStyle(
+                                          fontFamily: 'cairo',
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: isDark
+                                              ? Colors.white
+                                              : Colors.black87,
+                                        ),
+                                        items: [
+                                          DropdownMenuItem(
+                                            value: '1',
+                                            child: Text(isId
+                                                ? '1 Kata'
+                                                : (isAr ? 'كلمة واحدة' : '1 Word')),
+                                          ),
+                                          DropdownMenuItem(
+                                            value: '2',
+                                            child: Text(isId
+                                                ? '2 Kata'
+                                                : (isAr ? 'كلمتان' : '2 Words')),
+                                          ),
+                                          DropdownMenuItem(
+                                            value: '3',
+                                            child: Text(isId
+                                                ? '3 Kata'
+                                                : (isAr ? '٣ كلمات' : '3 Words')),
+                                          ),
+                                          DropdownMenuItem(
+                                            value: 'waqaf',
+                                            child: Text(isId
+                                                ? 'Tanda Waqaf'
+                                                : (isAr ? 'علامة الوقف' : 'To Waqaf')),
+                                          ),
+                                          DropdownMenuItem(
+                                            value: 'ayah',
+                                            child: Text(isId
+                                                ? '1 Ayat Penuh'
+                                                : (isAr ? 'آية كاملة' : 'Full Ayah')),
+                                          ),
+                                        ],
+                                        onChanged: (val) {
+                                          if (val != null) {
+                                            app.setTalqinLengthMode(val);
+                                          }
+                                        },
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
 
                       // 6. Recite Player (Murottal Audio Tilawah)
                       SettingDivider(c: c),
@@ -821,6 +994,68 @@ class SettingsSheet extends StatelessWidget {
                                   continuous: true,
                                 );
                               }
+                            },
+                          );
+                        },
+                      ),
+
+                      // Terjemahan & Tafsir Internasional (80+ Bahasa)
+                      SettingDivider(c: c),
+                      ListenableBuilder(
+                        listenable: QuranTranslationService
+                            .instance.currentEditionNotifier,
+                        builder: (context, _) {
+                          final ed = QuranTranslationService
+                              .instance.currentEdition;
+                          return SettingTile(
+                            icon: Icons.translate_rounded,
+                            title: app.isArabic
+                                ? 'لغة الترجمة والتفسير'
+                                : (app.isIndonesian
+                                    ? 'Terjemahan & Tafsir'
+                                    : 'Translation & Tafsir'),
+                            subtitle:
+                                '${ed.flag} ${ed.languageName} • ${ed.authorName}',
+                            c: c,
+                            trailing: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 5),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF10B981).withValues(
+                                    alpha: isDark ? 0.20 : 0.12),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: const Color(0xFF10B981).withValues(
+                                      alpha: isDark ? 0.40 : 0.25),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    ed.flag,
+                                    style: const TextStyle(fontSize: 14),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    ed.languageCode.toUpperCase(),
+                                    style: const TextStyle(
+                                      color: Color(0xFF10B981),
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 2),
+                                  const Icon(
+                                    Icons.arrow_drop_down_rounded,
+                                    size: 16,
+                                    color: Color(0xFF10B981),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            onTap: () {
+                              TranslationLanguageSheet.show(context);
                             },
                           );
                         },

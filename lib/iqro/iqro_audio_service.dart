@@ -60,6 +60,7 @@ class IqroAudioService {
   Future<void> startAutoPlayPage(
     List<IqroCellData> cells, {
     int startIndex = 0,
+    int? jilid,
     void Function(int flatIndex)? onCellActive,
   }) async {
     if (cells.isEmpty) return;
@@ -72,10 +73,12 @@ class IqroAudioService {
       final cell = cells[i];
       autoPlayOrderIdNotifier.value = cell.orderId;
       onCellActive?.call(i);
+      // Di Iqro 1 - 3 tidak ada potongan ayat Al-Qur'an (murni latihan huruf/kata hijaiyah)
+      final bool isActualQuran = (jilid ?? 1) >= 4 && cell.inQuran;
       await speakArabic(
         cell.arabic,
         latinText: cell.latin,
-        inQuran: cell.inQuran,
+        inQuran: isActualQuran,
       );
       if (seq != _autoPlaySeq) break;
       if (i + 1 < cells.length) {
@@ -168,14 +171,14 @@ class IqroAudioService {
 
     if (gen != _playGeneration) return;
 
-    final bool isQuranSnippet = inQuran ||
-        arabicText.contains('○') ||
-        arabicText.contains('۝') ||
-        arabicText.contains('...') ||
-        arabicText.contains('…') ||
-        IqroTajweedService.instance.hasQuranSnippet(arabicText);
+    final bool isQuranSnippet = inQuran &&
+        (arabicText.contains('○') ||
+            arabicText.contains('۝') ||
+            arabicText.contains('...') ||
+            arabicText.contains('…') ||
+            IqroTajweedService.instance.hasQuranSnippet(arabicText));
 
-    // 1. If marked as inQuran or recognized Quran snippet, play authentic Qari (Sheikh Mahmoud Khalil Al-Husary)
+    // 1. If marked as inQuran (genuine Quran verse), play authentic Qari (Sheikh Mahmoud Khalil Al-Husary)
     if (isQuranSnippet) {
       isPlayingNotifier.value = true;
       final player = _ensurePlayer();
@@ -249,55 +252,58 @@ class IqroAudioService {
         }
       }
 
-      // CRITICAL: Quranic verses must NEVER fall through to robot Indonesian TTS!
+      // CRITICAL: Quranic verses must NEVER fall through to robot TTS!
       return;
     }
 
     if (gen != _playGeneration) return;
 
-    final cleanLatin = _normalizeLatinForTts(latinText ?? '');
-    if (cleanLatin.isNotEmpty) {
-      final spokeTts = await _trySpeakTts(cleanLatin, gen);
+    // Untuk latihan huruf/kata hijaiyah (selain potongan ayat Al-Qur'an):
+    // Prioritaskan selalu rekaman asli huruf hijaiyah MP3 offline (`assets/iqro/audio/*.mp3`),
+    // agar suaranya murni pelafalan makhraj huruf Arab asli, BUKAN suara robot!
+    final assets = _resolveAssetSequence(arabicText);
+    if (assets.isNotEmpty) {
+      isPlayingNotifier.value = true;
+      final player = _ensurePlayer();
+      try {
+        await player.setAudioSources([
+          for (final asset in assets) AudioSource.asset(asset),
+        ]);
+        await player.setSpeed(tempoNotifier.value);
+        if (gen != _playGeneration) return;
+        await player.play();
+        return;
+      } catch (e) {
+        debugPrint('[IqroAudioService] Hijaiyah MP3 asset playback error: $e');
+      } finally {
+        if (gen == _playGeneration) {
+          isPlayingNotifier.value = false;
+        }
+      }
+    }
+
+    if (gen != _playGeneration) return;
+
+    // Jika bukan potongan ayat Qur'an dan tidak tercakup oleh MP3 suku kata offline:
+    // Gunakan TTS Bahasa Arab asli (Locale 'ar-SA' / 'ar'), BUKAN suara robot bahasa Indonesia!
+    final cleanArabic = _normalizeArabicForTts(arabicText);
+    if (cleanArabic.isNotEmpty) {
+      final spokeTts = await _trySpeakArabicTts(cleanArabic, gen);
       if (spokeTts) return;
       if (gen != _playGeneration) return;
     }
-
-    // Fallback: bundled offline Hijaiyah syllable MP3s
-    final assets = _resolveAssetSequence(arabicText);
-    if (assets.isEmpty) {
-      if (gen == _playGeneration) {
-        isPlayingNotifier.value = false;
-      }
-      return;
-    }
-
-    isPlayingNotifier.value = true;
-    final player = _ensurePlayer();
-    try {
-      await player.setAudioSources([
-        for (final asset in assets) AudioSource.asset(asset),
-      ]);
-      await player.setSpeed(tempoNotifier.value);
-      if (gen != _playGeneration) return;
-      await player.play();
-    } catch (e) {
-      debugPrint('[IqroAudioService] playback error: $e');
-    } finally {
-      if (gen == _playGeneration) {
-        isPlayingNotifier.value = false;
-      }
-    }
   }
 
-  Future<bool> _trySpeakTts(String cleanLatin, int gen) async {
+  Future<bool> _trySpeakArabicTts(String cleanArabic, int gen) async {
     if (kIsWeb) {
       final completer = Completer<void>();
       _activeTtsCompleter = completer;
       isPlayingNotifier.value = true;
 
-      final ok = await speakWebLatinTts(
-        text: cleanLatin,
+      final ok = await speakWebArabicTts(
+        text: cleanArabic,
         rate: _ttsSpeechRate * tempoNotifier.value,
+        lang: 'ar-SA',
         onComplete: () {
           if (gen == _playGeneration) {
             _completeActiveTts();
@@ -333,9 +339,10 @@ class IqroAudioService {
 
       try {
         final bool started = await _ttsChannel.invokeMethod<bool>('speak', {
-              'text': cleanLatin,
+              'text': cleanArabic,
+              'lang': 'ar',
               'utteranceId': utteranceId,
-              'rate': _ttsSpeechRate,
+              'rate': _ttsSpeechRate * tempoNotifier.value,
             }) ??
             false;
 
@@ -350,7 +357,7 @@ class IqroAudioService {
         }
 
         // Wait for UtteranceProgressListener.onDone (bounded so mic never stays paused forever)
-        final maxWaitMs = (cleanLatin.length * 180).clamp(2500, 12000);
+        final maxWaitMs = (cleanArabic.length * 200).clamp(2500, 12000);
         try {
           await completer.future.timeout(Duration(milliseconds: maxWaitMs));
         } catch (_) {
@@ -364,7 +371,7 @@ class IqroAudioService {
         }
         return true;
       } catch (e) {
-        debugPrint('[IqroAudioService] Android TTS error: $e');
+        debugPrint('[IqroAudioService] Android Arabic TTS error: $e');
         if (_activeUtteranceId == utteranceId) {
           _completeActiveTts();
         }
@@ -378,25 +385,15 @@ class IqroAudioService {
     return false;
   }
 
-  /// Normalizes Iqro `latin` text to match dyazincahya/iqro-json's `speakLatin`:
-  /// - Repairs wrapped lines (`SIRAAJA\nN` -> `SIRAAJAN`)
-  /// - Converts `=` into a brief pause `, ` and `-` into spaces
-  /// - Strips decorative circle markers (`○`, `•`, `۝`)
-  /// - Lowercases so Android TTS pronounces syllables naturally instead of spelling uppercase letters
-  static String _normalizeLatinForTts(String raw) {
+  /// Normalizes Arabic text for native Arabic TTS:
+  /// - Strips symbols like ○, ۝, •, ..., …, =, -
+  /// - Preserves Arabic letters and tashkeel/diacritics for accurate pronunciation
+  static String _normalizeArabicForTts(String raw) {
     if (raw.trim().isEmpty) return '';
-    var s = raw
-        .replaceAll(RegExp(r'(\S)\r?\n(\S)'), r'$1$2')
-        .replaceAll(RegExp(r'\r?\n'), ' ')
-        .replaceAll(RegExp(r'[○●◯۝]'), ' ')
-        .replaceAll('=', ', ')
-        .replaceAll('-', ' ')
+    return raw
+        .replaceAll(RegExp(r'[○●◯۝\.\,\-\–=\…]+'), ' ')
         .replaceAll(RegExp(r'\s+'), ' ')
-        .trim()
-        .toLowerCase();
-    // Clean up stray space before comma from " = " -> " , "
-    s = s.replaceAll(' ,', ',');
-    return s;
+        .trim();
   }
 
   List<String> _resolveAssetSequence(String text) {
@@ -435,7 +432,7 @@ class IqroAudioService {
         } else if (d == 0x064C) {
           vowel = 'un';
           hasExplicitVowel = true;
-        } else if (d == 0x0652) {
+        } else if (d == 0x0652 || d == 0x06E1) {
           isSukun = true;
         }
         j++;

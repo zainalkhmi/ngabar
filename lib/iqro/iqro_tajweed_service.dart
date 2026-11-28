@@ -433,9 +433,12 @@ class IqroTajweedService {
     // 2. Direct single-word mapped identifier
     String? wbwId = _knownWbwAudioMap[clean];
 
-    // 3. Online Quran.com API lookup for matching verse/word
-    if (wbwId == null) {
-      final (ayahUrl, lookedWbwId) = await _queryQuranAudioLocation(clean, normPhrase);
+    // 3. Online Quran.com API lookup only for genuine multi-word Quran phrases (never for single practice words)
+    if (wbwId == null &&
+        normPhrase.contains(' ') &&
+        normPhrase.split(' ').where((w) => w.isNotEmpty).length >= 3) {
+      final (ayahUrl, lookedWbwId) =
+          await _queryQuranAudioLocation(clean, normPhrase);
       if (ayahUrl != null) return ayahUrl;
       wbwId = lookedWbwId;
     }
@@ -626,9 +629,9 @@ class IqroTajweedService {
       );
     }
 
-    // Substring match
+    // Substring match only when both key and query are long enough to avoid spurious overlaps
     for (final entry in _snippetMap!.entries) {
-      if (entry.key.length >= 6 &&
+      if (entry.key.length >= 8 && clean.length >= 8 &&
           (entry.key.contains(clean) || clean.contains(entry.key))) {
         final val = entry.value;
         return QuranSnippetAudio(

@@ -1,7 +1,13 @@
 import 'dart:async';
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:just_audio/just_audio.dart';
 import '../../core/app_state.dart';
+
+enum _IntroAudioPhase {
+  taawudz,
+  basmalah,
+  completed,
+}
 
 /// Halaman pembuka (Intro Screen) bergaya ikonik Nokia "Connecting People"
 /// yang diadaptasi khusus menjadi:
@@ -9,9 +15,13 @@ import '../../core/app_state.dart';
 ///               "Mi-Qro"
 ///         "read together  connect"
 ///
+/// Memutar lantunan indah Qari:
+/// 1. Ta'awudz: "A'udzu billahi minasy-syaithanir-rajim"
+/// 2. Basmalah: "Bismillahir-rahmanir-rahim"
+///
 /// Menampilkan animasi dua tangan siluet/vektor elegan yang saling mendekat
 /// dari kiri-atas dan kanan-bawah menuju titik temu di tengah (Mushaf bersinar),
-/// dengan getaran haptik dan tipografi premium Nokia classic-modern.
+/// lalu beralih mulus ke menu aplikasi saat selesai (atau bila diketuk untuk lewati).
 class IntroBismillahPage extends StatefulWidget {
   final VoidCallback onFinish;
 
@@ -24,6 +34,7 @@ class IntroBismillahPage extends StatefulWidget {
 class _IntroBismillahPageState extends State<IntroBismillahPage>
     with SingleTickerProviderStateMixin {
   late final AnimationController _animCtrl;
+  late final AudioPlayer _audioPlayer;
 
   // Animasi pergerakan dua tangan saling mendekat
   late final Animation<double> _handApproachAnim;
@@ -35,7 +46,9 @@ class _IntroBismillahPageState extends State<IntroBismillahPage>
   late final Animation<double> _textFadeAnim;
   late final Animation<double> _textSlideAnim;
 
-  Timer? _autoDismissTimer;
+  _IntroAudioPhase _phase = _IntroAudioPhase.taawudz;
+  bool _isDismissed = false;
+  Timer? _safetyTimeoutTimer;
 
   @override
   void initState() {
@@ -72,17 +85,88 @@ class _IntroBismillahPageState extends State<IntroBismillahPage>
 
     _animCtrl.forward();
 
-    // Otomatis selesai dan masuk ke layar utama setelah animasi selesai
-    _autoDismissTimer = Timer(const Duration(milliseconds: 3200), () {
-      if (mounted) {
+    // Inisialisasi dan jalankan urutan audio: Ta'awudz -> Basmalah -> Menu
+    _audioPlayer = AudioPlayer();
+    _playIntroAudioSequence();
+
+    // Fallback safety timeout (16 detik maks) agar tidak pernah stuck jika audio gagal
+    _safetyTimeoutTimer = Timer(const Duration(seconds: 16), () {
+      if (!_isDismissed && mounted) {
         _dismiss();
       }
     });
   }
 
+  Future<void> _playIntroAudioSequence() async {
+    try {
+      // 1. FASE 1: Ta'awudz (A'udzu billahi minasy-syaithanir-rajim)
+      if (_isDismissed || !mounted) return;
+      setState(() => _phase = _IntroAudioPhase.taawudz);
+
+      try {
+        await _audioPlayer.setAsset('assets/audio/taawudz.mp3');
+      } catch (e) {
+        debugPrint('[IntroBismillahPage] Asset taawudz failed, fallback to url: $e');
+        await _audioPlayer.setUrl('https://everyayah.com/data/Husary_64kbps/audhubillah.mp3');
+      }
+
+      if (_isDismissed || !mounted) return;
+      await _audioPlayer.play();
+
+      // Tunggu hingga audio Ta'awudz selesai diputar
+      await _audioPlayer.playerStateStream.firstWhere(
+        (state) => state.processingState == ProcessingState.completed || _isDismissed,
+      );
+
+      if (_isDismissed || !mounted) return;
+
+      // Jeda natural antar bacaan (350 ms)
+      await Future.delayed(const Duration(milliseconds: 350));
+      if (_isDismissed || !mounted) return;
+
+      // 2. FASE 2: Basmalah (Bismillahir-rahmanir-rahim)
+      setState(() => _phase = _IntroAudioPhase.basmalah);
+
+      try {
+        await _audioPlayer.setAsset('assets/audio/basmalah.mp3');
+      } catch (e) {
+        debugPrint('[IntroBismillahPage] Asset basmalah failed, fallback to url: $e');
+        await _audioPlayer.setUrl('https://everyayah.com/data/Husary_64kbps/bismillah.mp3');
+      }
+
+      if (_isDismissed || !mounted) return;
+      await _audioPlayer.play();
+
+      // Tunggu hingga audio Basmalah selesai diputar
+      await _audioPlayer.playerStateStream.firstWhere(
+        (state) => state.processingState == ProcessingState.completed || _isDismissed,
+      );
+
+      if (_isDismissed || !mounted) return;
+      setState(() => _phase = _IntroAudioPhase.completed);
+
+      // Jeda anggun 500ms sebelum masuk ke app menu
+      await Future.delayed(const Duration(milliseconds: 500));
+      if (_isDismissed || !mounted) return;
+
+      _dismiss();
+    } catch (e) {
+      debugPrint('[IntroBismillahPage] Audio sequence error: $e');
+      if (!_isDismissed && mounted) {
+        _dismiss();
+      }
+    }
+  }
+
   void _dismiss() {
-    _autoDismissTimer?.cancel();
-    _animCtrl.reverse().then((_) {
+    if (_isDismissed) return;
+    _isDismissed = true;
+    _safetyTimeoutTimer?.cancel();
+    try {
+      _audioPlayer.stop();
+    } catch (_) {}
+
+    _animCtrl.animateBack(0.0, duration: const Duration(milliseconds: 300)).then((_) {
       if (mounted) {
         widget.onFinish();
       }
@@ -91,7 +175,12 @@ class _IntroBismillahPageState extends State<IntroBismillahPage>
 
   @override
   void dispose() {
-    _autoDismissTimer?.cancel();
+    _isDismissed = true;
+    _safetyTimeoutTimer?.cancel();
+    try {
+      _audioPlayer.stop();
+      _audioPlayer.dispose();
+    } catch (_) {}
     _animCtrl.dispose();
     super.dispose();
   }
@@ -202,7 +291,7 @@ class _IntroBismillahPageState extends State<IntroBismillahPage>
                   child: Align(
                     alignment: Alignment.bottomCenter,
                     child: Padding(
-                      padding: const EdgeInsets.only(bottom: 64),
+                      padding: const EdgeInsets.only(bottom: 48),
                       child: Opacity(
                         opacity: _textFadeAnim.value,
                         child: Transform.translate(
@@ -210,17 +299,114 @@ class _IntroBismillahPageState extends State<IntroBismillahPage>
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              // Kaligrafi Bismillah Kecil Anggun
-                              Text(
-                                'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
-                                textDirection: TextDirection.rtl,
-                                style: TextStyle(
-                                  fontFamily: 'HafsSmart',
-                                  fontSize: 16,
-                                  color: const Color(0xFF34D399).withValues(alpha: 0.9),
+                              // Badge Audio Qari Indikator
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 3.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF10B981).withValues(alpha: 0.15),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: const Color(0xFF10B981).withValues(alpha: 0.35),
+                                    width: 0.8,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.volume_up_rounded,
+                                      size: 13,
+                                      color: Color(0xFF34D399),
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      _phase == _IntroAudioPhase.taawudz
+                                          ? "Ta'awudz"
+                                          : 'Basmalah',
+                                      style: const TextStyle(
+                                        fontFamily: 'cairo',
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: Color(0xFF34D399),
+                                        letterSpacing: 0.8,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                              const SizedBox(height: 12),
+                              const SizedBox(height: 10),
+
+                              // Kaligrafi Ta'awudz atau Basmalah dengan Transisi Halus
+                              AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 400),
+                                transitionBuilder: (child, anim) => FadeTransition(
+                                  opacity: anim,
+                                  child: SlideTransition(
+                                    position: Tween<Offset>(
+                                      begin: const Offset(0, 0.12),
+                                      end: Offset.zero,
+                                    ).animate(anim),
+                                    child: child,
+                                  ),
+                                ),
+                                child: _phase == _IntroAudioPhase.taawudz
+                                    ? Column(
+                                        key: const ValueKey('taawudz_txt'),
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            'أَعُوذُ بِٱللَّهِ مِنَ ٱلشَّيْطَٰنِ ٱلرَّجِيمِ',
+                                            textDirection: TextDirection.rtl,
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              fontFamily: 'HafsSmart',
+                                              fontSize: 17,
+                                              color: const Color(0xFF34D399).withValues(alpha: 0.95),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            "A'udzu billahi minasy-syaithanir-rajim",
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              fontFamily: 'cairo',
+                                              fontSize: 11.5,
+                                              color: Colors.white.withValues(alpha: 0.65),
+                                            ),
+                                          ),
+                                        ],
+                                      )
+                                    : Column(
+                                        key: const ValueKey('basmalah_txt'),
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
+                                            textDirection: TextDirection.rtl,
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              fontFamily: 'HafsSmart',
+                                              fontSize: 17,
+                                              color: const Color(0xFF34D399).withValues(alpha: 0.95),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            'Bismillahir-rahmanir-rahim',
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              fontFamily: 'cairo',
+                                              fontSize: 11.5,
+                                              color: Colors.white.withValues(alpha: 0.65),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                              ),
+                              const SizedBox(height: 16),
 
                               // NAMA APP: Mi-Qro
                               RichText(
@@ -297,11 +483,11 @@ class _IntroBismillahPageState extends State<IntroBismillahPage>
                                 ),
                               ),
 
-                              const SizedBox(height: 28),
+                              const SizedBox(height: 24),
 
                               // Hint Ketuk Layar
                               Text(
-                                'Ketuk untuk melanjutkan',
+                                'Ketuk layar untuk melewati',
                                 style: TextStyle(
                                   fontFamily: 'cairo',
                                   fontSize: 11,
