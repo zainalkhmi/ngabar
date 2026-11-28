@@ -79,16 +79,17 @@ class _AyahDetailSheetState extends State<AyahDetailSheet>
   }
 
   void _initAudioListener() {
-    _isAudioPlaying = VerseAudioPlayer.instance.isPlaying &&
-        VerseAudioPlayer.instance.currentSurah == widget.surah &&
-        VerseAudioPlayer.instance.currentAyah == widget.ayah;
+    final audio = QuranAudioService.instance;
+    _isAudioPlaying = audio.isPlaying &&
+        audio.activeSurah == widget.surah &&
+        audio.activeAyah == widget.ayah;
 
-    _playerSub = VerseAudioPlayer.instance.playerStateStream.listen((_) {
+    _playerSub = audio.audioPlayer.playerStateStream.listen((_) {
       if (mounted) {
         setState(() {
-          _isAudioPlaying = VerseAudioPlayer.instance.isPlaying &&
-              VerseAudioPlayer.instance.currentSurah == widget.surah &&
-              VerseAudioPlayer.instance.currentAyah == widget.ayah;
+          _isAudioPlaying = audio.isPlaying &&
+              audio.activeSurah == widget.surah &&
+              audio.activeAyah == widget.ayah;
         });
       }
     });
@@ -145,9 +146,13 @@ class _AyahDetailSheetState extends State<AyahDetailSheet>
   void _toggleAudio() async {
     HapticFeedback.selectionClick();
     if (_isAudioPlaying) {
-      await VerseAudioPlayer.instance.stop();
+      await QuranAudioService.instance.stop();
     } else {
-      await VerseAudioPlayer.instance.playAyah(widget.surah, widget.ayah);
+      await QuranAudioService.instance.play(
+        surah: widget.surah,
+        ayah: widget.ayah,
+        continuous: false,
+      );
     }
   }
 

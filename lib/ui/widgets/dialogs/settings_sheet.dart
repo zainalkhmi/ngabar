@@ -44,6 +44,7 @@ class SettingTile extends StatelessWidget {
   final Widget? trailing;
   final Widget? bottom;
   final Widget? badge;
+  final String? subtitle;
   final double? trailingWidth;
   final VoidCallback? onTap;
 
@@ -53,6 +54,7 @@ class SettingTile extends StatelessWidget {
     this.iconWidget,
     required this.title,
     required this.c,
+    this.subtitle,
     this.trailing,
     this.bottom,
     this.badge,
@@ -92,28 +94,47 @@ class SettingTile extends StatelessWidget {
               ),
               const SizedBox(width: 14),
               Expanded(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            title,
+                            maxLines: 1,
+                            style: TextStyle(
+                              color: c.text,
+                              fontSize: 16.5,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 0.1,
+                            ),
+                          ),
+                          if (badge != null) ...[
+                            const SizedBox(width: 6),
+                            badge!,
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (subtitle != null) ...[
+                      const SizedBox(height: 2),
                       Text(
-                        title,
+                        subtitle!,
                         maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: c.text,
-                          fontSize: 16.5,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 0.1,
+                          color: c.textSecondary,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
-                      if (badge != null) ...[
-                        const SizedBox(width: 6),
-                        badge!,
-                      ],
                     ],
-                  ),
+                  ],
                 ),
               ),
               if (trailing != null) ...[

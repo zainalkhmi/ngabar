@@ -869,6 +869,9 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// Alias for [colors] to ensure clean multi-sheet consistency.
+  ThemeColors get currentThemeColors => colors;
+
   // ──────────────────────────────────────────────────────────────────────────
   // WHITE THEME — Warm Natural Linen (Zero Glare, Eye-Comfortable)
   // Warm ivory foundation (#FAF8F5), soft clean surfaces, gentle borders,
