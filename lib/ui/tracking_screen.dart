@@ -115,6 +115,7 @@ class _TrackingScreenState extends State<TrackingScreen>
     widget.controller.activeAyah.addListener(_onActiveAyahChanged);
     AppState.instance.mushafModeNotifier.addListener(_onMushafModeChanged);
     AppState.instance.currentMushafPage.addListener(_onMushafPageChanged);
+    AppState.instance.isAudioPlaying.addListener(_onAudioPlayingChanged);
 
     // Warm up Surah timings and Ayah 1 audio in memory/disk in the background for zero-latency instant play
     unawaited(QuranTimingService.instance
@@ -182,6 +183,9 @@ class _TrackingScreenState extends State<TrackingScreen>
 
   @override
   void dispose() {
+    _autoTalqinTimer?.cancel();
+    _autoTalqinTimer = null;
+    AppState.instance.isAudioPlaying.removeListener(_onAudioPlayingChanged);
     AppState.instance.stopVerseAudio();
     if (!PlatformCapabilities.isWeb) {
       WidgetsBinding.instance.removeObserver(this);
@@ -282,6 +286,16 @@ class _TrackingScreenState extends State<TrackingScreen>
 
     // All words in this ayah are read
     return null;
+  }
+
+  void _onAudioPlayingChanged() {
+    if (!widget.isRecording || !AppState.instance.autoTalqinEnabled) return;
+    if (!AppState.instance.isAudioPlaying.value) {
+      // Auto-talqin playback just ended.
+      // Re-arm immediately so the 4-second pause timer restarts right as audio finishes.
+      _lastTalqinWordKey = -1;
+      _scheduleAutoTalqinCheck(forceReset: true);
+    }
   }
 
   void _scheduleAutoTalqinCheck({bool forceReset = false}) {

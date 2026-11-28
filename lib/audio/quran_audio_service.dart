@@ -514,7 +514,7 @@ class VerseAudioPlayer {
       } else if (!state.playing && !isBuffering && !_isAdvancingSurah && !_isPreparingNewTrack) {
         if (_isSingleWordMode) {
           // If single-word playback paused or finished playing, reset cleanly so mic software-mute disengages!
-          _resetStopped();
+          stop();
         } else {
           _setPlaying(false);
         }
@@ -1032,10 +1032,13 @@ class VerseAudioPlayer {
   Future<void> stop() async {
     _singleWordSafetyTimer?.cancel();
     _singleWordSafetyTimer = null;
+    final bool wasPlaying = _isPlaying;
     _isPlaying = false;
     _isBuffering = false;
+    if (wasPlaying) {
+      onPlayingChanged?.call(false);
+    }
     _isSingleWordMode = false;
-    onPlayingChanged?.call(false);
     _notifyProgress();
     try {
       await _player?.stop();
@@ -1065,10 +1068,10 @@ class VerseAudioPlayer {
     _activeAyah = null;
     _activeSurah = null;
     _isBuffering = false;
-    _isSingleWordMode = false;
     if (wasPlaying) {
       onPlayingChanged?.call(false);
     }
+    _isSingleWordMode = false;
     _notifyProgress();
     QuranAudioHandler.instance.resetState();
 

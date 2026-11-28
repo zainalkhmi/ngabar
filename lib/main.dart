@@ -319,6 +319,7 @@ class _OrchestratorState extends State<_Orchestrator>
   int _prewarmEpoch = 0;
   DateTime? _maglisSoloSince;
   bool _hasAttachedMaglisBroadcast = false;
+  bool _isWordAuditionPlaying = false;
 
   // ── Recitation Stuck Watchdog (zero-AI-overhead vocal + cursor monitor) ──
   // Silent auto-recovery in HighlightingController engages at ~2.2s, so 5.5s
@@ -506,6 +507,8 @@ class _OrchestratorState extends State<_Orchestrator>
           isBuffering: isBuffering,
           isPaused: isPaused,
         );
+      } else {
+        _ctrl?.clearAudio();
       }
       AppState.instance.updateAudioState(
         surah: surah,
@@ -1075,7 +1078,8 @@ class _OrchestratorState extends State<_Orchestrator>
       // Stopping and restarting the hardware mic on Android within 500ms breaks
       // AudioRecord and permanently freezes AI detection!
       if (isAudio) {
-        if (!QuranAudioService.instance.isSingleWordMode) {
+        _isWordAuditionPlaying = QuranAudioService.instance.isSingleWordMode;
+        if (!_isWordAuditionPlaying) {
           if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
             _audio.stop().catchError((_) {});
           }
@@ -1083,7 +1087,11 @@ class _OrchestratorState extends State<_Orchestrator>
       } else if (!MistakeAudioService.instance.isPlaying &&
           !IqroAudioService.instance.isPlaying) {
         _audio.clearBuffer();
-        if (!QuranAudioService.instance.isSingleWordMode) {
+        final bool wasWordAudition = _isWordAuditionPlaying ||
+            QuranAudioService.instance.isSingleWordMode;
+        _isWordAuditionPlaying = false;
+
+        if (!wasWordAudition) {
           _engine.resetBuffer();
           MadDurationMeter.instance.reset();
           if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
@@ -1091,7 +1099,9 @@ class _OrchestratorState extends State<_Orchestrator>
           }
         } else {
           // In single-word / Auto-Talqin prompt mode:
-          // Audio playback just ended! Resume ASR matching immediately.
+          // Audio playback just ended! Hardware mic was kept continuously streaming.
+          // Software mute is automatically lifted, so resume ASR matching immediately
+          // without restarting AudioRecord!
           _resetStuckWatchdog();
         }
       }
@@ -1191,6 +1201,7 @@ class _OrchestratorState extends State<_Orchestrator>
 
         QuranAudioService.instance.stop();
         IqroAudioService.instance.stop();
+        _ctrl?.clearAudio();
         _engine.resetBuffer();
         MadDurationMeter.instance.reset();
 
