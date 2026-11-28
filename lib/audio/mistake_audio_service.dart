@@ -49,7 +49,7 @@ class MistakeAudioService {
   static const int sampleRate = 16000;
   static const int maxBufferSeconds = 6;
   static const int maxBufferSamples = sampleRate * maxBufferSeconds; // 96,000 (~192 KB)
-  static const int captureWindowSamples = (sampleRate * 2.2).toInt(); // 2.2s focused word window (~70 KB)
+  static const int captureWindowSamples = 35200; // 2.2s focused word window (16,000 * 2.2 = 35,200 samples)
   static const int maxSavedClips = 30;
   static const Duration _postTriggerDelay = Duration(milliseconds: 100);
 
