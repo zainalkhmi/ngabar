@@ -8,6 +8,10 @@ workflows:
       xcode: latest
       cocoapods: default
     scripts:
+      - name: Configure Flutter & link QvpEngine.xcframework
+        script: |
+          flutter config --no-enable-swift-package-manager
+          ln -sfn ../QvpEngine.xcframework packages/qvp_flutter/ios/qvp_flutter/QvpEngine.xcframework
       - name: Get Flutter packages
         script: flutter pub get
       - name: Install CocoaPods
@@ -41,6 +45,10 @@ workflows:
       xcode: latest
       cocoapods: default
     scripts:
+      - name: Configure Flutter & link QvpEngine.xcframework
+        script: |
+          flutter config --no-enable-swift-package-manager
+          ln -sfn ../QvpEngine.xcframework packages/qvp_flutter/ios/qvp_flutter/QvpEngine.xcframework
       - name: Get Flutter packages
         script: flutter pub get
       - name: Install CocoaPods
