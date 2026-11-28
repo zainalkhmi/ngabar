@@ -1030,17 +1030,19 @@ class VerseAudioPlayer {
 
   /// Stops playback and clears all active audio states.
   Future<void> stop() async {
-    final int session = ++_sessionId;
     _singleWordSafetyTimer?.cancel();
     _singleWordSafetyTimer = null;
+    _isPlaying = false;
+    _isBuffering = false;
+    _isSingleWordMode = false;
+    onPlayingChanged?.call(false);
+    _notifyProgress();
     try {
       await _player?.stop();
     } catch (e) {
       log('Error stopping: $e', name: 'VerseAudioPlayer');
     }
-    if (session == _sessionId) {
-      _resetStopped();
-    }
+    _resetStopped();
   }
 
   void _resetStopped({bool triggerError = false}) {

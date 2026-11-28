@@ -426,6 +426,19 @@ class _TrackingScreenState extends State<TrackingScreen>
         wordIndex: wordToTalqin,
         endWordIndex: endWordIndex,
       ));
+
+      // After auto-talqin audio plays, schedule follow-up check if user stays paused.
+      // If user recites, _onControllerUpdate() will cancel this and advance progress.
+      // If user does not recite within 5.5s, re-arm talqin so user is never left stuck!
+      _autoTalqinTimer = Timer(const Duration(milliseconds: 5500), () {
+        if (mounted &&
+            widget.isRecording &&
+            AppState.instance.autoTalqinEnabled &&
+            !QuranAudioService.instance.isPlaying) {
+          _lastTalqinWordKey = -1; // allow prompting again or re-checking lead word
+          _scheduleAutoTalqinCheck(forceReset: true);
+        }
+      });
     });
   }
 

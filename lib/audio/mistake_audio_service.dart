@@ -49,9 +49,9 @@ class MistakeAudioService {
   static const int sampleRate = 16000;
   static const int maxBufferSeconds = 6;
   static const int maxBufferSamples = sampleRate * maxBufferSeconds; // 96,000 (~192 KB)
-  static const int captureWindowSamples = sampleRate * 4; // 4.0s clip (~128 KB)
+  static const int captureWindowSamples = (sampleRate * 2.2).toInt(); // 2.2s focused word window (~70 KB)
   static const int maxSavedClips = 30;
-  static const Duration _postTriggerDelay = Duration(milliseconds: 450);
+  static const Duration _postTriggerDelay = Duration(milliseconds: 100);
 
   // Pre-allocated fixed-size circular ring buffer (zero per-chunk allocations)
   final Int16List _ring = Int16List(maxBufferSamples);
@@ -180,6 +180,26 @@ class MistakeAudioService {
     _filledSamples = 0;
   }
 
+  static Int16List _trimSilence(Int16List input,
+      {int threshold = 350, int minSamples = 9600}) {
+    if (input.length <= minSamples) return input;
+    int start = 0;
+    while (start < input.length && input[start].abs() < threshold) {
+      start++;
+    }
+    int end = input.length - 1;
+    while (end > start && input[end].abs() < threshold) {
+      end--;
+    }
+    // Add 120ms padding (1920 samples) around voice boundary for natural cadence
+    start = (start - 1920).clamp(0, input.length);
+    end = (end + 1920).clamp(start + minSamples, input.length);
+    if (end - start < minSamples) {
+      end = math.min(input.length, start + minSamples);
+    }
+    return input.sublist(start, end);
+  }
+
   void _commitCapture({
     required int surah,
     required int ayah,
@@ -201,8 +221,9 @@ class MistakeAudioService {
       linearPcm.setRange(firstPart, count, _ring, 0);
     }
 
-    final Uint8List wavBytes = _encodeWav16kMono(linearPcm);
-    final int durationMs = (count * 1000) ~/ sampleRate;
+    final Int16List trimmedPcm = _trimSilence(linearPcm);
+    final Uint8List wavBytes = _encodeWav16kMono(trimmedPcm);
+    final int durationMs = (trimmedPcm.length * 1000) ~/ sampleRate;
     final int key = QuranCoordinate.packWordKey(surah, ayah, wordIndex);
     final int seq = ++_clipSeq;
     final DateTime now = DateTime.now();
