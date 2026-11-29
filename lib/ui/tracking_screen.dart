@@ -16,6 +16,7 @@ import '../audio/screen_recording_service.dart';
 import '../core/platform_utils.dart';
 import '../core/subscription_service.dart';
 import 'widgets/dialogs/dialog_service.dart';
+import 'widgets/dialogs/mushaf_ocr_scan_sheet.dart';
 import 'widgets/dialogs/subscription_paywall_sheet.dart';
 import '../core/app_state.dart';
 import 'widgets/mic_bar.dart';
@@ -765,6 +766,11 @@ class _TrackingScreenState extends State<TrackingScreen>
                                 isAutoTalqin: app.autoTalqinEnabled,
                                 onToggleAutoTalqin: () {
                                   final next = !app.autoTalqinEnabled;
+                                  if (next &&
+                                      !SubscriptionService.instance.isPremium) {
+                                    SubscriptionPaywallSheet.show(context);
+                                    return;
+                                  }
                                   app.setAutoTalqinEnabled(next);
                                   SemanticsService.sendAnnouncement(
                                     View.of(context),
@@ -779,6 +785,13 @@ class _TrackingScreenState extends State<TrackingScreen>
                                 },
                                 onSettingsTap: () {
                                   _showSettingsDialog();
+                                },
+                                onScanMushafTap: () {
+                                  app.dismissBanner();
+                                  MushafOcrScanSheet.show(
+                                    context,
+                                    controller: widget.controller,
+                                  );
                                 },
                                 isVoiceSearching: widget.isVoiceSearching,
                                 onVoiceSearchTap: () {

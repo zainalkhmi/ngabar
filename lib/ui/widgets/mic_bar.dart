@@ -47,6 +47,7 @@ class BottomActionBar extends StatelessWidget {
   final VoidCallback? onIqroTap;
   final bool isAutoTalqin;
   final VoidCallback? onToggleAutoTalqin;
+  final VoidCallback? onScanMushafTap;
 
   const BottomActionBar({
     super.key,
@@ -78,6 +79,7 @@ class BottomActionBar extends StatelessWidget {
     this.onIqroTap,
     this.isAutoTalqin = false,
     this.onToggleAutoTalqin,
+    this.onScanMushafTap,
   });
 
   MicBarMode get mode => isInMaglis
@@ -1276,6 +1278,26 @@ class BottomActionBar extends StatelessWidget {
                         PitchMaqamSheet.show(context);
                       },
                     ),
+                    if (onScanMushafTap != null) ...[
+                      const SizedBox(height: 8),
+                      _buildToolsTile(
+                        icon: Icons.document_scanner_rounded,
+                        title: isId
+                            ? 'Scan Mushaf Fisik (OCR Offline)'
+                            : 'Scan Physical Mushaf (Offline OCR)',
+                        subtitle: isId
+                            ? 'Foto Al-Qur\'an cetak untuk loncat ke ayat'
+                            : 'Photo printed Quran page to jump to ayah',
+                        isActive: false,
+                        isDark: isDark,
+                        textCol: textCol,
+                        subCol: subCol,
+                        onTap: () {
+                          Navigator.of(sheetCtx).pop();
+                          onScanMushafTap!();
+                        },
+                      ),
+                    ],
                     const SizedBox(height: 8),
                     _buildToolsTile(
                       icon: blurActive

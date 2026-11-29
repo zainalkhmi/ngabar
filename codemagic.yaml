@@ -19,6 +19,13 @@ workflows:
             "https://github.com/Recite-Quran/Natlu/releases/download/models-latest/zipformer_p_arabic_v3.int8.onnx" \
             -o assets/model/zipformer_p_arabic_v3.int8.onnx
           ls -lh assets/model/zipformer_p_arabic_v3.int8.onnx
+      - name: Download Tesseract Arabic traineddata (OCR)
+        script: |
+          mkdir -p assets/tessdata
+          curl -fSL --retry 3 \
+            "https://github.com/tesseract-ocr/tessdata_fast/raw/main/ara.traineddata" \
+            -o assets/tessdata/ara.traineddata
+          ls -lh assets/tessdata/ara.traineddata
       - name: Get Flutter packages
         script: flutter pub get
       - name: Install CocoaPods
@@ -63,6 +70,13 @@ workflows:
             "https://github.com/Recite-Quran/Natlu/releases/download/models-latest/zipformer_p_arabic_v3.int8.onnx" \
             -o assets/model/zipformer_p_arabic_v3.int8.onnx
           ls -lh assets/model/zipformer_p_arabic_v3.int8.onnx
+      - name: Download Tesseract Arabic traineddata (OCR)
+        script: |
+          mkdir -p assets/tessdata
+          curl -fSL --retry 3 \
+            "https://github.com/tesseract-ocr/tessdata_fast/raw/main/ara.traineddata" \
+            -o assets/tessdata/ara.traineddata
+          ls -lh assets/tessdata/ara.traineddata
       - name: Get Flutter packages
         script: flutter pub get
       - name: Install CocoaPods

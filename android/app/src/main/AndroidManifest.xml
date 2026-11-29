@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     -->
 
+    <!-- Camera permission for OCR mushaf scan feature -->
+    <uses-permission android:name="android.permission.CAMERA" />
     <!-- Mark hardware features as optional so Google Play does not drop devices without Bluetooth or Camera -->
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />

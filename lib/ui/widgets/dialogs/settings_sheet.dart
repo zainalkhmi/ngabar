@@ -853,7 +853,14 @@ class SettingsSheet extends StatelessWidget {
                         trailing: Switch.adaptive(
                           value: app.autoTalqinEnabled,
                           activeThumbColor: const Color(0xFF10B981),
-                          onChanged: (val) => app.setAutoTalqinEnabled(val),
+                          onChanged: (val) {
+                            if (val &&
+                                !SubscriptionService.instance.isPremium) {
+                              SubscriptionPaywallSheet.show(context);
+                              return;
+                            }
+                            app.setAutoTalqinEnabled(val);
+                          },
                         ),
                       ),
                       if (app.autoTalqinEnabled) ...[
