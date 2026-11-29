@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../audio/camcorder_sound_helper.dart';
+import '../../../audio/murojaah_audio_mode_sheet.dart';
+import '../../../audio/pitch_maqam_sheet.dart';
 import '../../../audio/quran_download_service.dart';
 import '../../../audio/quran_audio_service.dart';
 import '../../../audio/screen_recording_service.dart';
@@ -10,6 +12,7 @@ import '../../../core/subscription_service.dart';
 import '../../../core/quran_translation_service.dart';
 import 'app_language_sheet.dart';
 import 'dialog_service.dart';
+import 'mushaf_ocr_scan_sheet.dart';
 import 'subscription_paywall_sheet.dart';
 import 'translation_language_sheet.dart';
 
@@ -260,7 +263,8 @@ class QuranDownloadTile extends StatelessWidget {
 
 /// Settings modal bottom sheet with modern styling and responsive reactivity.
 class SettingsSheet extends StatelessWidget {
-  const SettingsSheet({super.key});
+  final HighlightingController? controller;
+  const SettingsSheet({super.key, this.controller});
 
   static String _getLangFlag(AppLanguage lang) {
     switch (lang) {
@@ -959,6 +963,67 @@ class SettingsSheet extends StatelessWidget {
                           ),
                         ),
                       ],
+
+                      if (controller != null) ...[
+                        SettingDivider(c: c),
+                        SettingTile(
+                          icon: Icons.document_scanner_rounded,
+                          title: isId
+                              ? 'Scan Mushaf Fisik (OCR Offline)'
+                              : (isAr
+                                  ? 'مسح المصحف الورقي بالكاميرا'
+                                  : 'Scan Physical Mushaf (Offline OCR)'),
+                          subtitle: isId
+                              ? 'Foto Al-Qur\'an cetak untuk loncat ke ayat'
+                              : 'Photo printed Quran page to jump to ayah',
+                          c: c,
+                          trailing: const Icon(
+                            Icons.chevron_right_rounded,
+                            color: Color(0xFF10B981),
+                          ),
+                          onTap: () {
+                            Navigator.of(context).pop();
+                            MushafOcrScanSheet.show(
+                              context,
+                              controller: controller!,
+                            );
+                          },
+                        ),
+                      ],
+                      SettingDivider(c: c),
+                      SettingTile(
+                        icon: Icons.headphones_rounded,
+                        title: "Audio-Only Muroja'ah (Hands-Free)",
+                        subtitle: isId
+                            ? 'Putar ayat → jeda baca → lanjut otomatis'
+                            : 'Listen, recite in pause, auto-advance',
+                        c: c,
+                        trailing: const Icon(
+                          Icons.chevron_right_rounded,
+                          color: Color(0xFF10B981),
+                        ),
+                        onTap: () {
+                          Navigator.of(context).pop();
+                          MurojaahAudioModeSheet.show(context);
+                        },
+                      ),
+                      SettingDivider(c: c),
+                      SettingTile(
+                        icon: Icons.show_chart_rounded,
+                        title: 'Pitch & Maqam Analyzer (DTW)',
+                        subtitle: isId
+                            ? 'Latihan irama Bayyati, Hijaz, Nahawand & Rast'
+                            : 'Compare F0 pitch contour with tilawah maqams',
+                        c: c,
+                        trailing: const Icon(
+                          Icons.chevron_right_rounded,
+                          color: Color(0xFF10B981),
+                        ),
+                        onTap: () {
+                          Navigator.of(context).pop();
+                          PitchMaqamSheet.show(context);
+                        },
+                      ),
 
                       // 6. Recite Player (Murottal Audio Tilawah)
                       SettingDivider(c: c),

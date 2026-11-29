@@ -200,14 +200,17 @@ abstract final class DialogService {
   }
 
   /// Opens the app settings modal bottom sheet.
-  static Future<void> showSettings(BuildContext context) {
+  static Future<void> showSettings(
+    BuildContext context, {
+    HighlightingController? controller,
+  }) {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       barrierColor: barrierColor,
       elevation: 0,
-      builder: (_) => const SettingsSheet(),
+      builder: (_) => SettingsSheet(controller: controller),
     );
   }
 

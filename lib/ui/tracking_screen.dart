@@ -610,7 +610,7 @@ class _TrackingScreenState extends State<TrackingScreen>
   }
 
   void _showSettingsDialog() {
-    DialogService.showSettings(context);
+    DialogService.showSettings(context, controller: widget.controller);
   }
 
   void _showSpeedSelectionDialog() {
